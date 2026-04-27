@@ -7,8 +7,10 @@ services:
     restart: unless-stopped
     environment:
       ASPNETCORE_URLS: http://+:8080
+      ASPNETCORE_ENVIRONMENT: ${TRANSACTIONER_ENVIRONMENT:-Production}
       TRANSACTIONER_DATA_DIR: /app/data
     ports:
-      - "${TRANSACTIONER_BIND_ADDRESS:-127.0.0.1}:${TRANSACTIONER_BIND_PORT:-5000}:8080"
+      - "${TRANSACTIONER_BIND_PORT:-5050}:8080"
     volumes:
       - ${TRANSACTIONER_DATA_PATH:-./docker-data}:/app/data
+      - ${TRANSACTIONER_KEYS_PATH:-./docker-keys}:/root/.aspnet/DataProtection-Keys

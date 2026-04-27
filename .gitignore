@@ -7,3 +7,4 @@ publish/
 Transactioner/wwwroot/lib/
 Transactioner/App_Data/
 docker-data/
+docker-keys/

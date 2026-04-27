@@ -1,0 +1,46 @@
+@inject LedgerService LedgerService
+
+<MudDialog>
+    <DialogContent>
+        <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+            <DataAnnotationsValidator />
+            <MudStack Spacing="2">
+                <MudText Typo="Typo.h6">Manual transaction</MudText>
+                <MudText Typo="Typo.body2">Use a positive impact when the balance should grow, or mark it as a payment you made to reduce what is owed.</MudText>
+
+                <MudTextField @bind-Value="_model.Title" Label="Title" Variant="Variant.Outlined" For="@(() => _model.Title)" Required="true" />
+                <MudTextField @bind-Value="_model.Notes" Label="Notes" Variant="Variant.Outlined" Lines="3" />
+                <MudDatePicker Label="Transaction date" Date="_model.TransactionDate" DateChanged="OnDateChanged" Editable="false" Variant="Variant.Outlined" />
+                <MudNumericField @bind-Value="_model.Amount" Label="Amount" Variant="Variant.Outlined" Min="0.00m" Immediate="true" HideSpinButtons="true" Adornment="Adornment.Start" AdornmentText="$" />
+                <MudSwitch @bind-Value="_model.DecreasesBalance" Color="Color.Success" Label="@(_model.DecreasesBalance ? "I paid this, so reduce the balance" : "Parents paid or accrued this, so increase the balance")" />
+            </MudStack>
+        </EditForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SubmitAsync">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private readonly CreateManualTransactionRequest _model = new();
+
+    private async Task SubmitAsync()
+    {
+        await LedgerService.AddManualTransactionAsync(_model);
+        MudDialog.Close(DialogResult.Ok(true));
+    }
+
+    private void Cancel()
+    {
+        MudDialog.Cancel();
+    }
+
+    private void OnDateChanged(DateTime? value)
+    {
+        _model.TransactionDate = value?.Date ?? DateTime.Today;
+    }
+}

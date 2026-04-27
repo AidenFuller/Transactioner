@@ -1,0 +1,53 @@
+@inject LedgerService LedgerService
+
+<MudDialog>
+    <DialogContent>
+        <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+            <DataAnnotationsValidator />
+            <MudStack Spacing="2">
+                <MudText Typo="Typo.h6">Set balance</MudText>
+                <MudText Typo="Typo.body2">This adds a balancing entry so the ledger ends that date at the number you specify.</MudText>
+
+                <MudTextField @bind-Value="_model.Title" Label="Entry title" Variant="Variant.Outlined" For="@(() => _model.Title)" Required="true" />
+                <MudTextField @bind-Value="_model.Notes" Label="Notes" Variant="Variant.Outlined" Lines="3" />
+                <MudDatePicker Label="Effective date" Date="_model.EffectiveDate" DateChanged="OnDateChanged" Editable="false" Variant="Variant.Outlined" />
+                <MudNumericField @bind-Value="_model.TargetBalance" Label="Target balance" Variant="Variant.Outlined" Immediate="true" HideSpinButtons="true" Adornment="Adornment.Start" AdornmentText="$" />
+            </MudStack>
+        </EditForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SubmitAsync">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter]
+    public DateTime SelectedDate { get; set; } = DateTime.Today;
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private readonly CreateBalanceAdjustmentRequest _model = new();
+
+    protected override void OnInitialized()
+    {
+        _model.EffectiveDate = SelectedDate.Date;
+    }
+
+    private async Task SubmitAsync()
+    {
+        await LedgerService.AddBalanceAdjustmentAsync(_model);
+        MudDialog.Close(DialogResult.Ok(true));
+    }
+
+    private void Cancel()
+    {
+        MudDialog.Cancel();
+    }
+
+    private void OnDateChanged(DateTime? value)
+    {
+        _model.EffectiveDate = value?.Date ?? DateTime.Today;
+    }
+}

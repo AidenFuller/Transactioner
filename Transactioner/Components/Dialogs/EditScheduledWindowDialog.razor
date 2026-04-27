@@ -1,0 +1,75 @@
+@inject LedgerService LedgerService
+
+<MudDialog>
+    <DialogContent>
+        <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+            <MudStack Spacing="2">
+                <MudText Typo="Typo.h6">Edit schedule window</MudText>
+                <MudText Typo="Typo.body2">@Title</MudText>
+
+                <MudDatePicker Label="Start date"
+                               Date="_model.StartDate"
+                               DateChanged="OnStartDateChanged"
+                               Editable="false"
+                               Variant="Variant.Outlined" />
+                <MudDatePicker Label="End date"
+                               Date="_model.EndDate"
+                               DateChanged="OnEndDateChanged"
+                               Editable="false"
+                               Variant="Variant.Outlined"
+                               Clearable="true" />
+            </MudStack>
+        </EditForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SubmitAsync">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter]
+    public long ScheduledTransactionId { get; set; }
+
+    [Parameter]
+    public string Title { get; set; } = string.Empty;
+
+    [Parameter]
+    public DateTime StartDate { get; set; }
+
+    [Parameter]
+    public DateTime? ExplicitEndDate { get; set; }
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private readonly UpdateScheduledTransactionWindowRequest _model = new();
+
+    protected override void OnInitialized()
+    {
+        _model.ScheduledTransactionId = ScheduledTransactionId;
+        _model.StartDate = StartDate.Date;
+        _model.EndDate = ExplicitEndDate?.Date;
+    }
+
+    private async Task SubmitAsync()
+    {
+        await LedgerService.UpdateScheduledTransactionWindowAsync(_model);
+        MudDialog.Close(DialogResult.Ok(true));
+    }
+
+    private void Cancel()
+    {
+        MudDialog.Cancel();
+    }
+
+    private void OnStartDateChanged(DateTime? value)
+    {
+        _model.StartDate = value?.Date ?? StartDate.Date;
+    }
+
+    private void OnEndDateChanged(DateTime? value)
+    {
+        _model.EndDate = value?.Date;
+    }
+}

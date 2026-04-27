@@ -1,0 +1,8 @@
+bin/
+obj/
+/packages/
+riderModule.iml
+/_ReSharper.Caches/
+publish/
+Transactioner/wwwroot/lib/
+Transactioner/App_Data/

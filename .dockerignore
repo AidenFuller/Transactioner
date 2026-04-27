@@ -1,0 +1,9 @@
+.git
+.gitignore
+.idea
+.DS_Store
+**/bin
+**/obj
+publish
+Transactioner/App_Data
+README.md

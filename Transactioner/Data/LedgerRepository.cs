@@ -12,7 +12,11 @@ public sealed class LedgerRepository
 
     public LedgerRepository(IHostEnvironment environment)
     {
-        var dataDirectory = Path.Combine(environment.ContentRootPath, "App_Data");
+        var configuredDataDirectory = Environment.GetEnvironmentVariable("TRANSACTIONER_DATA_DIR");
+        var dataDirectory = string.IsNullOrWhiteSpace(configuredDataDirectory)
+            ? Path.Combine(environment.ContentRootPath, "App_Data")
+            : Path.GetFullPath(configuredDataDirectory);
+
         Directory.CreateDirectory(dataDirectory);
 
         var databasePath = Path.Combine(dataDirectory, "transactioner.sqlite");

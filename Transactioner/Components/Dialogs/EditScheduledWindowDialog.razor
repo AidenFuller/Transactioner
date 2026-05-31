@@ -29,6 +29,9 @@
 
 @code {
     [Parameter]
+    public LedgerKind Ledger { get; set; } = LedgerKind.Rent;
+
+    [Parameter]
     public long ScheduledTransactionId { get; set; }
 
     [Parameter]
@@ -54,7 +57,7 @@
 
     private async Task SubmitAsync()
     {
-        await LedgerService.UpdateScheduledTransactionWindowAsync(_model);
+        await LedgerService.UpdateScheduledTransactionWindowAsync(_model, Ledger);
         MudDialog.Close(DialogResult.Ok(true));
     }
 

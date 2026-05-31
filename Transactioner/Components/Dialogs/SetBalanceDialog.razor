@@ -23,6 +23,9 @@
 
 @code {
     [Parameter]
+    public LedgerKind Ledger { get; set; } = LedgerKind.Rent;
+
+    [Parameter]
     public DateTime SelectedDate { get; set; } = DateTime.Today;
 
     [CascadingParameter]
@@ -37,7 +40,7 @@
 
     private async Task SubmitAsync()
     {
-        await LedgerService.AddBalanceAdjustmentAsync(_model);
+        await LedgerService.AddBalanceAdjustmentAsync(_model, Ledger);
         MudDialog.Close(DialogResult.Ok(true));
     }
 

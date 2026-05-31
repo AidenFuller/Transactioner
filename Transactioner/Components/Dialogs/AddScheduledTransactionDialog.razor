@@ -24,6 +24,9 @@
 </MudDialog>
 
 @code {
+    [Parameter]
+    public LedgerKind Ledger { get; set; } = LedgerKind.Rent;
+
     [CascadingParameter]
     private IMudDialogInstance MudDialog { get; set; } = default!;
 
@@ -31,7 +34,7 @@
 
     private async Task SubmitAsync()
     {
-        await LedgerService.AddScheduledTransactionAsync(_model);
+        await LedgerService.AddScheduledTransactionAsync(_model, Ledger);
         MudDialog.Close(DialogResult.Ok(true));
     }
 

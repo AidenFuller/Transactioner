@@ -8,7 +8,7 @@ namespace Transactioner.Data;
 
 public sealed class LedgerRepository
 {
-    private readonly DataOptions _dataOptions;
+    private readonly IReadOnlyDictionary<LedgerKind, DataOptions> _dataOptionsByLedger;
 
     public LedgerRepository(IHostEnvironment environment)
     {
@@ -19,65 +19,43 @@ public sealed class LedgerRepository
 
         Directory.CreateDirectory(dataDirectory);
 
-        var databasePath = Path.Combine(dataDirectory, "transactioner.sqlite");
-        var builder = new SqliteConnectionStringBuilder
+        _dataOptionsByLedger = new Dictionary<LedgerKind, DataOptions>
         {
-            DataSource = databasePath,
-            ForeignKeys = true
+            [LedgerKind.Rent] = CreateDataOptions(Path.Combine(dataDirectory, "transactioner.sqlite")),
+            [LedgerKind.Charging] = CreateDataOptions(Path.Combine(dataDirectory, "charging.sqlite"))
         };
-
-        var connectionString = builder.ToString();
-        _dataOptions = new DataOptions().UseSQLite(connectionString);
     }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        await using var db = CreateConnection();
+        foreach (var ledger in _dataOptionsByLedger.Keys)
+        {
+            await InitializeAsync(ledger, cancellationToken);
+        }
+    }
 
-        const string manualTransactionsSql = """
-            CREATE TABLE IF NOT EXISTS ManualTransactions
-            (
-                Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                Title TEXT NOT NULL,
-                Notes TEXT NULL,
-                TransactionDate TEXT NOT NULL,
-                Amount NUMERIC NOT NULL,
-                Kind INTEGER NOT NULL,
-                CreatedUtc TEXT NOT NULL
-            );
-            """;
+    private async Task InitializeAsync(LedgerKind ledger, CancellationToken cancellationToken = default)
+    {
+        await using var db = CreateConnection(ledger);
 
-        const string scheduledTransactionsSql = """
-            CREATE TABLE IF NOT EXISTS ScheduledTransactions
-            (
-                Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                StreamKey TEXT NOT NULL,
-                Title TEXT NOT NULL,
-                Notes TEXT NULL,
-                StartDate TEXT NOT NULL,
-                EndDate TEXT NULL,
-                WeeklyAmount NUMERIC NOT NULL,
-                CreatedUtc TEXT NOT NULL
-            );
-            """;
+        await db.CreateTableAsync<ManualTransactionEntity>(tableOptions: TableOptions.CreateIfNotExists, token: cancellationToken);
+        await db.CreateTableAsync<ScheduledTransactionEntity>(tableOptions: TableOptions.CreateIfNotExists, token: cancellationToken);
 
-        db.Execute(manualTransactionsSql);
-        db.Execute(scheduledTransactionsSql);
         await Task.CompletedTask;
     }
 
-    public async Task<IReadOnlyList<ManualTransactionEntity>> GetManualTransactionsAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<ManualTransactionEntity>> GetManualTransactionsAsync(LedgerKind ledger = LedgerKind.Rent, CancellationToken cancellationToken = default)
     {
-        await using var db = CreateConnection();
+        await using var db = CreateConnection(ledger);
         return await db.GetTable<ManualTransactionEntity>()
             .OrderBy(x => x.TransactionDate)
             .ThenBy(x => x.CreatedUtc)
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<ScheduledTransactionEntity>> GetScheduledTransactionsAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<ScheduledTransactionEntity>> GetScheduledTransactionsAsync(LedgerKind ledger = LedgerKind.Rent, CancellationToken cancellationToken = default)
     {
-        await using var db = CreateConnection();
+        await using var db = CreateConnection(ledger);
         return await db.GetTable<ScheduledTransactionEntity>()
             .OrderBy(x => x.StreamKey)
             .ThenBy(x => x.StartDate)
@@ -85,32 +63,32 @@ public sealed class LedgerRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task AddManualTransactionAsync(ManualTransactionEntity transaction, CancellationToken cancellationToken = default)
+    public async Task AddManualTransactionAsync(ManualTransactionEntity transaction, LedgerKind ledger = LedgerKind.Rent, CancellationToken cancellationToken = default)
     {
-        await using var db = CreateConnection();
-        db.Insert(transaction);
+        await using var db = CreateConnection(ledger);
+        await db.InsertAsync(transaction, token: cancellationToken);
         await Task.CompletedTask;
     }
 
-    public async Task AddScheduledTransactionAsync(ScheduledTransactionEntity transaction, CancellationToken cancellationToken = default)
+    public async Task AddScheduledTransactionAsync(ScheduledTransactionEntity transaction, LedgerKind ledger = LedgerKind.Rent, CancellationToken cancellationToken = default)
     {
-        await using var db = CreateConnection();
-        db.Insert(transaction);
+        await using var db = CreateConnection(ledger);
+        await db.InsertAsync(transaction, token: cancellationToken);
         await Task.CompletedTask;
     }
 
-    public async Task<bool> DeleteManualTransactionAsync(long transactionId, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteManualTransactionAsync(long transactionId, LedgerKind ledger = LedgerKind.Rent, CancellationToken cancellationToken = default)
     {
-        await using var db = CreateConnection();
+        await using var db = CreateConnection(ledger);
         var deleted = await db.GetTable<ManualTransactionEntity>()
             .Where(x => x.Id == transactionId)
             .DeleteAsync(cancellationToken);
         return deleted > 0;
     }
 
-    public async Task<bool> UpdateManualTransactionAsync(ManualTransactionEntity transaction, CancellationToken cancellationToken = default)
+    public async Task<bool> UpdateManualTransactionAsync(ManualTransactionEntity transaction, LedgerKind ledger = LedgerKind.Rent, CancellationToken cancellationToken = default)
     {
-        await using var db = CreateConnection();
+        await using var db = CreateConnection(ledger);
         var updated = await db.GetTable<ManualTransactionEntity>()
             .Where(x => x.Id == transaction.Id)
             .Set(x => x.Title, transaction.Title)
@@ -121,9 +99,9 @@ public sealed class LedgerRepository
         return updated > 0;
     }
 
-    public async Task<bool> UpdateScheduledTransactionWindowAsync(long scheduledTransactionId, DateTime startDate, DateTime? endDate, CancellationToken cancellationToken = default)
+    public async Task<bool> UpdateScheduledTransactionWindowAsync(long scheduledTransactionId, DateTime startDate, DateTime? endDate, LedgerKind ledger = LedgerKind.Rent, CancellationToken cancellationToken = default)
     {
-        await using var db = CreateConnection();
+        await using var db = CreateConnection(ledger);
         var updated = await db.GetTable<ScheduledTransactionEntity>()
             .Where(x => x.Id == scheduledTransactionId)
             .Set(x => x.StartDate, startDate)
@@ -132,8 +110,19 @@ public sealed class LedgerRepository
         return updated > 0;
     }
 
-    private DataConnection CreateConnection()
+    private static DataOptions CreateDataOptions(string databasePath)
     {
-        return new DataConnection(_dataOptions);
+        var builder = new SqliteConnectionStringBuilder
+        {
+            DataSource = databasePath,
+            ForeignKeys = true
+        };
+
+        return new DataOptions().UseSQLite(builder.ToString());
+    }
+
+    private DataConnection CreateConnection(LedgerKind ledger)
+    {
+        return new DataConnection(_dataOptionsByLedger[ledger]);
     }
 }

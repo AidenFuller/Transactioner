@@ -11,11 +11,11 @@ public sealed class LedgerService
         _repository = repository;
     }
 
-    public async Task<LedgerSnapshot> GetSnapshotAsync(DateTime asOfDate, CancellationToken cancellationToken = default)
+    public async Task<LedgerSnapshot> GetSnapshotAsync(DateTime asOfDate, LedgerKind ledger = LedgerKind.Rent, CancellationToken cancellationToken = default)
     {
         var horizon = asOfDate.Date;
-        var manualTransactions = await _repository.GetManualTransactionsAsync(cancellationToken);
-        var scheduledTransactions = await _repository.GetScheduledTransactionsAsync(cancellationToken);
+        var manualTransactions = await _repository.GetManualTransactionsAsync(ledger, cancellationToken);
+        var scheduledTransactions = await _repository.GetScheduledTransactionsAsync(ledger, cancellationToken);
 
         var scheduleWindows = BuildScheduleWindows(scheduledTransactions);
         var entries = BuildLedgerEntries(manualTransactions, scheduleWindows, horizon);
@@ -33,7 +33,7 @@ public sealed class LedgerService
         };
     }
 
-    public async Task AddManualTransactionAsync(CreateManualTransactionRequest request, CancellationToken cancellationToken = default)
+    public async Task AddManualTransactionAsync(CreateManualTransactionRequest request, LedgerKind ledger = LedgerKind.Rent, CancellationToken cancellationToken = default)
     {
         var signedAmount = request.DecreasesBalance ? -request.Amount : request.Amount;
 
@@ -45,12 +45,12 @@ public sealed class LedgerService
             Amount = signedAmount,
             Kind = (int)ManualTransactionKind.Standard,
             CreatedUtc = DateTime.UtcNow
-        }, cancellationToken);
+        }, ledger, cancellationToken);
     }
 
-    public async Task<bool> UpdateManualTransactionAsync(UpdateManualTransactionRequest request, CancellationToken cancellationToken = default)
+    public async Task<bool> UpdateManualTransactionAsync(UpdateManualTransactionRequest request, LedgerKind ledger = LedgerKind.Rent, CancellationToken cancellationToken = default)
     {
-        var manualTransactions = await _repository.GetManualTransactionsAsync(cancellationToken);
+        var manualTransactions = await _repository.GetManualTransactionsAsync(ledger, cancellationToken);
         var existing = manualTransactions.FirstOrDefault(x => x.Id == request.ManualTransactionId);
         if (existing is null)
         {
@@ -68,15 +68,15 @@ public sealed class LedgerService
             Amount = signedAmount,
             Kind = existing.Kind,
             CreatedUtc = existing.CreatedUtc
-        }, cancellationToken);
+        }, ledger, cancellationToken);
     }
 
-    public async Task<bool> DeleteManualTransactionAsync(long manualTransactionId, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteManualTransactionAsync(long manualTransactionId, LedgerKind ledger = LedgerKind.Rent, CancellationToken cancellationToken = default)
     {
-        return await _repository.DeleteManualTransactionAsync(manualTransactionId, cancellationToken);
+        return await _repository.DeleteManualTransactionAsync(manualTransactionId, ledger, cancellationToken);
     }
 
-    public async Task AddScheduledTransactionAsync(CreateScheduledTransactionRequest request, CancellationToken cancellationToken = default)
+    public async Task AddScheduledTransactionAsync(CreateScheduledTransactionRequest request, LedgerKind ledger = LedgerKind.Rent, CancellationToken cancellationToken = default)
     {
         var signedAmount = request.DecreasesBalance ? -request.WeeklyAmount : request.WeeklyAmount;
 
@@ -89,12 +89,12 @@ public sealed class LedgerService
             EndDate = request.EndDate?.Date,
             WeeklyAmount = signedAmount,
             CreatedUtc = DateTime.UtcNow
-        }, cancellationToken);
+        }, ledger, cancellationToken);
     }
 
-    public async Task<bool> UpdateScheduledTransactionWindowAsync(UpdateScheduledTransactionWindowRequest request, CancellationToken cancellationToken = default)
+    public async Task<bool> UpdateScheduledTransactionWindowAsync(UpdateScheduledTransactionWindowRequest request, LedgerKind ledger = LedgerKind.Rent, CancellationToken cancellationToken = default)
     {
-        var scheduledTransactions = await _repository.GetScheduledTransactionsAsync(cancellationToken);
+        var scheduledTransactions = await _repository.GetScheduledTransactionsAsync(ledger, cancellationToken);
         var existing = scheduledTransactions.FirstOrDefault(x => x.Id == request.ScheduledTransactionId);
         if (existing is null)
         {
@@ -108,12 +108,12 @@ public sealed class LedgerService
             return false;
         }
 
-        return await _repository.UpdateScheduledTransactionWindowAsync(request.ScheduledTransactionId, normalizedStartDate, normalizedEndDate, cancellationToken);
+        return await _repository.UpdateScheduledTransactionWindowAsync(request.ScheduledTransactionId, normalizedStartDate, normalizedEndDate, ledger, cancellationToken);
     }
 
-    public async Task AddBalanceAdjustmentAsync(CreateBalanceAdjustmentRequest request, CancellationToken cancellationToken = default)
+    public async Task AddBalanceAdjustmentAsync(CreateBalanceAdjustmentRequest request, LedgerKind ledger = LedgerKind.Rent, CancellationToken cancellationToken = default)
     {
-        var snapshot = await GetSnapshotAsync(request.EffectiveDate.Date, cancellationToken);
+        var snapshot = await GetSnapshotAsync(request.EffectiveDate.Date, ledger, cancellationToken);
         var delta = request.TargetBalance - snapshot.Balance;
 
         await _repository.AddManualTransactionAsync(new ManualTransactionEntity
@@ -124,7 +124,7 @@ public sealed class LedgerService
             Amount = delta,
             Kind = (int)ManualTransactionKind.BalanceAdjustment,
             CreatedUtc = DateTime.UtcNow
-        }, cancellationToken);
+        }, ledger, cancellationToken);
     }
 
     private static List<LedgerEntry> BuildLedgerEntries(
